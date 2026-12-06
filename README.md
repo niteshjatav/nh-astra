@@ -44,3 +44,13 @@ Optional settings in `.env`:
 API keys and the register data are not part of this repository (see `.gitignore`).
 
 Built by Nitesh Jatav, learning in public.
+
+## Screenshots
+
+Demo data only (all brands and batch numbers are made up).
+
+<p>
+<img src="docs/screenshots/search-s-plus.jpg" width="32%"> <img src="docs/screenshots/typo-tolerant-search.jpg" width="32%"> <img src="docs/screenshots/voice-question.jpg" width="32%">
+</p>
+
+`s plus` lists names starting with S first, `zedopril tm` also shows near-spellings, and a spoken question gets a one-line answer.
