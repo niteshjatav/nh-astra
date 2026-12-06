@@ -1,0 +1,108 @@
+<!doctype html><html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sample Register</title><meta name="theme-color" content="#151220">
+<style>
+body{margin:0;background:#12101c;color:#eee;font-family:system-ui,sans-serif;padding:16px 14px 40px}
+a.back{display:inline-block;background:#292438;color:#e9e0f5;padding:10px 14px;border-radius:12px;text-decoration:none;font-size:14px}
+h1{font-size:22px;margin:14px 0}
+.row{display:flex;gap:8px;margin-bottom:10px}
+input{flex:1;min-width:0;background:#1d1929;border:1px solid #413653;border-radius:14px;padding:14px;color:#fff;font-size:16px;outline:none}
+button{background:#7551a5;color:#fff;border:none;border-radius:14px;padding:12px 14px;font-size:15px}
+.btns button{flex:1}
+#status{color:#a99bbd;font-size:13px;margin:8px 0 14px;line-height:1.5}
+.card{background:#1d1929;border-radius:16px;padding:14px;margin-bottom:12px;line-height:1.55}
+.b{font-size:17px;font-weight:bold}
+.k{color:#a99bbd;font-size:13px}
+.ok{color:#6ee7a0}.no{color:#ff8a8a}.na{color:#888}
+.ans{background:#2a2140;border:1px solid #7551a5;border-radius:16px;padding:14px;margin-bottom:12px;font-size:17px;line-height:1.5}
+.card.sim{border:1px dashed #5a4a78}
+.box{display:inline-block;background:#302641;border-radius:10px;padding:3px 9px;margin-top:6px;font-size:13px;color:#c7a5ff}
+</style></head><body>
+<a class="back" href="/">← Astra</a>
+<h1>📋 Sample Register</h1>
+<div class="row"><input id="q" placeholder="Naam ya batch no. likho" autocomplete="off"><button id="mic">🎤</button></div>
+<div class="row btns"><button id="file">📂 File chuno / update</button><button id="spk">🔊 Bol ke batao: ON</button></div>
+<div class="row btns"><button id="photo">📷 Print se entry</button></div>
+<input type="file" id="f" accept=".xlsx,.xls,.csv" style="display:none">
+<div id="status">Loading...</div>
+<div id="out"></div>
+<script>
+var qEl=document.getElementById('q'),out=document.getElementById('out'),st=document.getElementById('status');
+var speakOn=true,timer=null,audio=null;
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function mark(v){return v==='y'?'<span class="ok">✔</span>':v==='n'?'<span class="no">✘</span>':'<span class="na">—</span>';}
+function loadInfo(){fetch('/api/register/info').then(function(r){return r.json();}).then(function(d){
+ if(!d.count){st.textContent='Abhi koi file nahi hai. 📂 dabake Excel chuno.';return;}
+ st.innerHTML=d.count+' entries ready ('+esc(d.name)+'). Naam ya batch bolo/likho.';});}
+function card(r){
+ return '<div class="card'+(r.similar?' sim':'')+'"><div class="b">'+esc(r.brand)+'</div>'
+  +'<div>Batch: <b>'+esc(r.batch)+'</b> &nbsp; Pack: '+esc(r.pack)+'</div>'
+  +'<div class="k">MFG '+esc(r.mfg)+' &nbsp; EXP '+esc(r.exp)+'</div>'
+  +'<div>Strip '+mark(r.strip)+' &nbsp; Foil '+mark(r.foil)+' &nbsp; Carton '+mark(r.carton)+' &nbsp; Retain '+mark(r.retain)+'</div>'
+  +(r.box?'<div class="box">📦 '+esc(r.box)+'</div>':'')
+  +'<div class="k">Sr '+esc(r.sr)+' &nbsp; '+esc(r.date)+'</div></div>';
+}
+function show(d){
+ if(!d.count){out.innerHTML='<div class="card">Kuch nahi mila.</div>';return;}
+ var exact=d.rows.filter(function(r){return !r.similar;}),sim=d.rows.filter(function(r){return r.similar;});
+ var h='';
+ if(d.answer)h+='<div class="ans">'+esc(d.answer)+'</div>';
+ h+='<div class="k" style="margin-bottom:10px">'+d.count+' mile'+(d.count>d.rows.length?' (sabse accha match pehle, '+d.rows.length+' dikha raha hu)':'')+'</div>';
+ h+=exact.map(card).join('');
+ if(sim.length)h+='<div class="k" style="margin:14px 0 8px">🔎 Milte-julte naam (spelling thodi alag)</div>'+sim.map(card).join('');
+ out.innerHTML=h;
+}
+function yn(v,w){return v==='y'?w+' aaya hai':v==='n'?w+' nahi aaya':'';}
+function one(r){return [r.brand,'batch '+r.batch,yn(r.strip,'strip'),yn(r.retain,'retain sample'),r.box?('box '+r.box):''].filter(Boolean).join(', ');}
+function summary(d){
+ if(!d.count)return 'Kuch nahi mila.';
+ if(d.answer)return d.answer;
+ if(d.count===1||d.rows.length<2)return one(d.rows[0])+'.';
+ return d.count+' entries mili. Pehli: '+one(d.rows[0])+'. Doosri: '+one(d.rows[1])+'.';
+}
+function say(t){
+ if(!speakOn)return;
+ try{if(audio)audio.pause();speechSynthesis.cancel();}catch(e){}
+ fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t})})
+ .then(function(r){if(!r.ok)throw 0;return r.blob();})
+ .then(function(b){audio=new Audio(URL.createObjectURL(b));return audio.play();})
+ .catch(function(){try{speechSynthesis.speak(new SpeechSynthesisUtterance(t));}catch(e){}});
+}
+function search(speakIt){
+ var q=qEl.value.trim();
+ if(!q){out.innerHTML='';return;}
+ fetch('/api/register/search?q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){show(d);if(speakIt)say(summary(d));});
+}
+qEl.oninput=function(){clearTimeout(timer);timer=setTimeout(function(){search(false);},250);};
+qEl.onkeydown=function(e){if(e.key==='Enter'){search(true);}};
+document.getElementById('mic').onclick=function(){
+ var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){alert('Is browser me voice support nahi hai');return;}
+ var r=new SR();r.lang='en-IN';
+ r.onresult=function(e){qEl.value=e.results[0][0].transcript;search(true);};
+ r.start();
+};
+document.getElementById('spk').onclick=function(){
+ speakOn=!speakOn;
+ this.textContent='🔊 Bol ke batao: '+(speakOn?'ON':'OFF');
+ if(!speakOn){try{if(audio)audio.pause();speechSynthesis.cancel();}catch(e){}}
+};
+var f=document.getElementById('f');
+document.getElementById('file').onclick=function(){f.click();};
+f.onchange=function(){
+ var file=f.files[0];if(!file)return;
+ st.textContent='Upload ho raha hai...';
+ var rd=new FileReader();
+ rd.onload=function(){
+  var b64=String(rd.result).split(',')[1];
+  fetch('/api/register/upload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:file.name,file:b64})})
+  .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});})
+  .then(function(x){
+   if(!x.ok){st.textContent='Error: '+(x.d.error||'upload fail');return;}
+   loadInfo();search(false);
+  }).catch(function(e){st.textContent='Error: '+e.message;});
+ };
+ rd.readAsDataURL(file);
+};
+loadInfo();
+document.getElementById('photo').onclick=function(){if(window.openRegisterPhoto)window.openRegisterPhoto();};
+window.onRegisterChanged=function(){loadInfo();search(false);};
+</script><script src="register-photo-ui.js"></script></body></html>
